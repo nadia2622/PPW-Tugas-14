@@ -3,7 +3,7 @@
 
 - **Nama / NIM:** `[ISI NAMA / NIM]`
 - **Mata Kuliah:** Pemrograman Pengembangan Web (PPW)
-- **Repositori:** `https://github.com/nadia2622/PPW-Tugas-13`
+- **Repositori:** `https://github.com/nadia2622/PPW-Tugas-14`
 - **Arsitektur Production:** React + Vite (Vercel) · NestJS API (Render) · PostgreSQL Terkelola (Render PostgreSQL / Neon) · Groq AI API
 
 > Catatan sebelum ekspor ke PDF/Word (maksimal 5 halaman): ganti seluruh placeholder `[...]` dengan tautan publik aktif dan tangkapan layar asli setelah proses *deploy* selesai.
