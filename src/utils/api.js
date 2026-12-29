@@ -1,4 +1,5 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+const RAW_API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+const API_BASE_URL = RAW_API_BASE_URL.trim().replace(/\/+$/, '');
 const TOKEN_KEY = 'playang_access_token';
 const USER_KEY = 'playang_user';
 
