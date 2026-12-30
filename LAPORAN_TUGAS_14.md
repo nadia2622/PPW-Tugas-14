@@ -14,9 +14,9 @@
 
 | Komponen | Platform | URL Publik Aktif |
 |---|---|---|
-| Frontend (React + Vite) | Vercel (Project 1, root `./`) | `[ISI URL FRONTEND, mis. https://playang.vercel.app]` |
-| Backend (NestJS Serverless) | Vercel (Project 2, root `backend/`) | `[ISI URL BACKEND, mis. https://playang-api.vercel.app/api]` |
-| Health Check Backend | Vercel | `[ISI URL BACKEND]/health` |
+| Frontend (React + Vite) | Vercel (Project 1, root `./`) | `https://playang-web.vercel.app` |
+| Backend (NestJS Serverless) | Vercel (Project 2, root `backend/`) | `https://playang-api-eight.vercel.app/api` |
+| Health Check Backend | Vercel | `https://playang-api-eight.vercel.app/api/health` |
 | Database (PostgreSQL) | Supabase PostgreSQL | TLS via `DATABASE_URL` (*Session pooler*) |
 
 **Arsitektur Production:**
@@ -25,8 +25,14 @@
 - Fitur AI (**Susun Draf Tokoh dengan AI**) tetap berjalan *server-side* melalui endpoint `POST /api/ai/character-draft` yang diproteksi JWT, DTO validation, dan *rate limit* (5 permintaan/menit/IP). `GROQ_API_KEY` hanya berada di *environment variable* backend.
 
 **Bukti Tangkapan Layar:**
-1. `[TEMPEL SCREENSHOT: Halaman utama PLAYANG berjalan di domain publik + gambar tokoh termuat]`
-2. `[TEMPEL SCREENSHOT: Fitur AI "Susun Draf Tokoh dengan AI" berhasil menghasilkan draf di production]`
+
+1. **Aplikasi berjalan di domain publik (`https://playang-web.vercel.app`):** pengguna sudah login (`Luna`) dan seluruh aset gambar wayang termuat normal tanpa error 404.
+
+   ![Halaman utama PLAYANG berjalan di domain publik Vercel](./screenshots/1_live_di_domain_publik.png)
+
+2. **Fitur AI berjalan di *production*:** input `"arjuna sang pemanah salah satu dari pandawa bersaudara"` berhasil diproses oleh backend NestJS + Groq dan menampilkan *"Draf AI siap ditinjau"* (`Nama: Arjuna`, `Kategori: Punakawan Putera`, beserta daftar field yang perlu dilengkapi sebelum disimpan).
+
+   ![Fitur Susun Draf Tokoh dengan AI berhasil menghasilkan draf di production](./screenshots/2_AI_sudah_berfungsi.png)
 
 ---
 
@@ -120,7 +126,14 @@ Migrasi `backend/src/database/migrations/1735450000000-InitialSchema.ts` menggun
 ## 4. CORS di Aplikasi
 
 **Bukti komunikasi lintas origin:**
-`[TEMPEL SCREENSHOT: DevTools → tab Network → pilih request POST /api/auth/login atau POST /api/ai/character-draft dan tampilkan Response Headers berisi Access-Control-Allow-Origin]`
+
+![Bukti DevTools Network komunikasi lintas origin tanpa CORS error](./screenshots/3_CORS_di_aplikasi.png)
+
+Pada tangkapan layar tab **Network** di atas terlihat:
+- **Request URL:** `POST https://playang-api-eight.vercel.app/api/ai/character-draft` (berasal dari frontend `https://playang-web.vercel.app`).
+- **Status Code:** `200 OK` (tanpa error CORS).
+- **Response Header CORS:** `Access-Control-Allow-Origin: https://playang-web.vercel.app`.
+- **Header keamanan & *rate limit* tambahan:** `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, serta `X-Ratelimit-Limit: 5` dan `X-Ratelimit-Remaining: 4` (tanpa membocorkan header `Authorization`).
 
 **Konfigurasi spesifik yang membuatnya berhasil:**
 - **Backend (`backend/src/main.ts`):** `app.enableCors()` mengizinkan secara eksplisit origin frontend dari `FRONTEND_URL` (dinormalisasi tanpa trailing slash dan mendukung beberapa origin dipisahkan koma). Method yang diizinkan: `GET, POST, PATCH, DELETE, OPTIONS`. Header yang diizinkan: `Content-Type, Authorization`.
@@ -141,4 +154,5 @@ Migrasi `backend/src/database/migrations/1735450000000-InitialSchema.ts` menggun
 - **Keterbatasan kartu kredit pada platform & arsitektur *serverless*:** Awalnya direncanakan memakai Render Blueprint, namun platform meminta verifikasi kartu kredit (*Add Card*). Solusinya bermigrasi ke **Vercel (Frontend + Backend Serverless) + Supabase PostgreSQL** yang 100% gratis tanpa kartu. Karena NestJS di Vercel berjalan sebagai *serverless function* (bukan proses server persisten), dibuat *adapter* `backend/src/serverless.ts` dengan *caching* instance `app.init()` agar *warm invocation* cepat, serta `backend/api/index.js` yang membungkus hasil kompilasi `nest build` (`dist/serverless.js`) agar *decorator metadata* TypeScript tetap utuh.
 - **Kompatibilitas jaringan & ekstensi Supabase (koneksi DB):** Koneksi *Direct* Supabase gratis bersifat IPv6-only sehingga berisiko gagal diakses dari Vercel Serverless (IPv4). Oleh karena itu digunakan URI **Session pooler** (`port 5432`) dan *default UUID* migrasi diganti ke `gen_random_uuid()` bawaan PostgreSQL agar tidak bergantung pada lokasi ekstensi `uuid-ossp`.
 - **Cold start, *auto-pause*, & migrasi terpisah (karakteristik platform gratis):** Vercel Serverless mengalami *cold start* saat idle, sedangkan proyek gratis Supabase akan **di-*pause* otomatis setelah 7 hari tanpa aktivitas** (perlu di-*resume* dari dashboard jika lama tidak diakses). Migrasi skema juga dijalankan eksplisit sebelum deploy (`npm run migration:run`) karena tidak ada `startCommand` persisten pada lingkungan *serverless*.
-- **Kendala nyata saat live deploy di Vercel (Kategori: Config / Build):** Saat deployment backend pertama di Vercel, build gagal dengan pesan `sh: line 1: nest: command not found` (`Command "npm run build" exited with 127`). Dari log build terlihat hanya sebagian kecil *package* yang terpasang karena *environment variable* `NODE_ENV=production` membuat `npm ci` melewati `devDependencies` (tempat `@nestjs/cli` dan `typescript` berada). **Solusi:** mengubah `installCommand` pada `backend/vercel.json` menjadi `npm ci --include=dev` agar dependensi build tetap terpasang saat `NODE_ENV=production` aktif.
+- **Kendala 3 — Build backend gagal di Vercel (Kategori: Config / Build):** Saat deployment backend pertama di Vercel, build gagal dengan pesan `sh: line 1: nest: command not found` (`Command "npm run build" exited with 127`). Dari log build terlihat hanya sebagian kecil *package* yang terpasang karena *environment variable* `NODE_ENV=production` membuat `npm ci` melewati `devDependencies` (tempat `@nestjs/cli` dan `typescript` berada). **Solusi:** mengubah `installCommand` pada `backend/vercel.json` menjadi `npm ci --include=dev` agar dependensi build tetap terpasang saat `NODE_ENV=production` aktif.
+- **Kendala 4 — Kredensial AI tidak valid di *production* (Kategori: Config):** Setelah frontend dan backend berhasil *live*, pengujian fitur **Susun Draf Tokoh dengan AI** sempat menampilkan error *"Kredensial layanan AI tidak valid"*. Dari penanganan error di `backend/src/ai/groq-client.ts` dan `ai.service.ts`, pesan tersebut dipicu oleh respons HTTP `401/403` dari Groq karena `GROQ_API_KEY` yang tersimpan di environment Vercel tidak valid/sudah tidak aktif. **Solusi:** membuat API key baru di Groq Console, memperbarui `GROQ_API_KEY` di **Vercel → Project Backend → Settings → Environment Variables** (tanpa spasi/tanda kutip), lalu melakukan **Redeploy** agar nilai baru diterapkan ke deployment aktif. Setelah itu endpoint `POST /api/ai/character-draft` mengembalikan `200 OK`.
