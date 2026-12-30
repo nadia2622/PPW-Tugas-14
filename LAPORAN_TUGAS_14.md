@@ -4,7 +4,7 @@
 - **Nama / NIM:** `[ISI NAMA / NIM]`
 - **Mata Kuliah:** Pemrograman Pengembangan Web (PPW)
 - **Repositori:** `https://github.com/nadia2622/PPW-Tugas-14`
-- **Arsitektur Production:** React + Vite (Vercel) · NestJS API (Render) · PostgreSQL Terkelola (Render PostgreSQL / Neon) · Groq AI API
+- **Arsitektur Production:** React + Vite (Vercel) · NestJS API Serverless (Vercel) · PostgreSQL Terkelola (Neon Serverless) · Groq AI API
 
 > Catatan sebelum ekspor ke PDF/Word (maksimal 5 halaman): ganti seluruh placeholder `[...]` dengan tautan publik aktif dan tangkapan layar asli setelah proses *deploy* selesai.
 
@@ -14,14 +14,14 @@
 
 | Komponen | Platform | URL Publik Aktif |
 |---|---|---|
-| Frontend (React + Vite) | Vercel | `[ISI URL FRONTEND, mis. https://playang.vercel.app]` |
-| Backend (NestJS API) | Render | `[ISI URL BACKEND, mis. https://playang-backend.onrender.com/api]` |
-| Health Check Backend | Render | `[ISI URL BACKEND]/health` |
-| Database (PostgreSQL) | Managed PostgreSQL (Render / Neon) | Internal / TLS via `DATABASE_URL` |
+| Frontend (React + Vite) | Vercel (Project 1, root `./`) | `[ISI URL FRONTEND, mis. https://playang.vercel.app]` |
+| Backend (NestJS Serverless) | Vercel (Project 2, root `backend/`) | `[ISI URL BACKEND, mis. https://playang-api.vercel.app/api]` |
+| Health Check Backend | Vercel | `[ISI URL BACKEND]/health` |
+| Database (PostgreSQL) | Neon Serverless PostgreSQL | TLS via `DATABASE_URL` |
 
 **Arsitektur Production:**
 - Frontend di-*deploy* sebagai SPA statis di Vercel (`vercel.json` mengatur `outputDirectory: dist` dan *rewrite* ke `/index.html`).
-- Backend NestJS di-*deploy* sebagai Web Service di Render (`render.yaml`) yang menjalankan `npm run start:migrate:prod` (migrasi TypeORM lalu menjalankan `node dist/main`) dan dipantau melalui `GET /api/health`.
+- Backend NestJS di-*deploy* sebagai proyek Vercel terpisah (`backend/vercel.json` + adapter *serverless* `backend/src/serverless.ts` dan `backend/api/index.js`) sehingga memiliki origin publik yang berbeda dari frontend (CORS lintas *origin* tetap nyata dan teruji). Status aplikasi & koneksi DB dipantau melalui `GET /api/health`.
 - Fitur AI (**Susun Draf Tokoh dengan AI**) tetap berjalan *server-side* melalui endpoint `POST /api/ai/character-draft` yang diproteksi JWT, DTO validation, dan *rate limit* (5 permintaan/menit/IP). `GROQ_API_KEY` hanya berada di *environment variable* backend.
 
 **Bukti Tangkapan Layar:**
@@ -101,14 +101,14 @@ await app.listen(port, process.env.HOST || '0.0.0.0');
 
 ## 3. Database Production
 
-**Layanan yang digunakan:** Managed PostgreSQL (`[Render PostgreSQL / Neon — sesuaikan pilihan akhir]`, skema terpisah `playang_tugas13`).
+**Layanan yang digunakan:** Neon Serverless PostgreSQL (skema terpisah `playang_tugas13`, terhubung via `DATABASE_URL` dengan TLS/SSL).
 
 **Perbedaan perlakuan migrasi lokal vs production:**
 
 | Aspek | Pengembangan Lokal | Production |
 |---|---|---|
 | Mekanisme skema | Sempat memakai `synchronize: true` untuk iterasi cepat | **Wajib** `DB_SYNC=false` + TypeORM Migration eksplisit (`InitialSchema1735450000000`) |
-| Eksekusi | Saat server dev mulai (`npm run start:dev`) | Dijalankan **sebelum** server mulai via `npm run start:migrate:prod` (`migration:run && node dist/main`) |
+| Eksekusi | Saat server dev mulai (`npm run start:dev`) | Dijalankan **terpisah sebelum** trafik masuk via `npm run migration:run` terhadap `DATABASE_URL` Neon (bukan otomatis saat request serverless) |
 | Koneksi & keamanan | TCP lokal tanpa TLS (`DB_SSL=false`) | `DATABASE_URL` dengan TLS/SSL (`DB_SSL=true`) |
 | Riwayat & rollback | Tidak ada histori perubahan skema | Tercatat pada tabel `typeorm_migrations` dan memiliki method `down()` untuk rollback |
 | Risiko perubahan kolom | Data lokal mudah di-seed ulang | `synchronize: true` bisa otomatis menghapus kolom/tabel dan menghilangkan data pengguna |
@@ -138,6 +138,6 @@ Migrasi `backend/src/database/migrations/1735450000000-InitialSchema.ts` menggun
 - **Solusi:** Menambahkan plugin Vite `copyStaticAssetsPlugin()` di `vite.config.js` (hook `closeBundle`) yang menyalin seluruh isi `assets/` ke `dist/assets/` saat `vite build`, sehingga tidak perlu menduplikasi file biner di Git dan semua referensi gambar tetap bekerja di dev maupun production.
 
 ### Kendala 2 / Titik Rawan Deployment (Kategori: Config / Koneksi DB / Karakteristik Platform)
-- **Binding port container & SSL DB:** Di platform cloud seperti Render, server wajib mendengarkan di `0.0.0.0` dengan port dari `process.env.PORT` (bukan default localhost), dan database terkelola memerlukan `DATABASE_URL` serta konfigurasi SSL. Hal ini sudah ditangani di `backend/src/main.ts` dan `backend/src/database/db-config.ts`.
-- **Cold start & health check (karakteristik platform *free tier*):** Layanan Render *free tier* mengalami *sleep* setelah tidak aktif sehingga request pertama (termasuk login atau AI draft) dapat memakan waktu beberapa puluh detik. Endpoint `GET /api/health` ditambahkan untuk memverifikasi status aplikasi dan koneksi DB secara cepat.
-- **Kendala tambahan saat live deploy:** `[ISI JIKA ADA KENDALA YANG DITEMUI LANGSUNG SAAT DEPLOY KE VERCEL/RENDER — sebutkan pesan error, langkah diagnosis dari log, dan kategori akar penyebabnya]`
+- **Keterbatasan kartu kredit pada platform & arsitektur *serverless*:** Awalnya direncanakan memakai Render Blueprint, namun platform meminta verifikasi kartu kredit (*Add Card*). Solusinya bermigrasi ke **Vercel (Frontend + Backend Serverless) + Neon PostgreSQL** yang 100% gratis tanpa kartu. Karena NestJS di Vercel berjalan sebagai *serverless function* (bukan proses server persisten), dibuat *adapter* `backend/src/serverless.ts` dengan *caching* instance `app.init()` agar *warm invocation* cepat, serta `backend/api/index.js` yang membungkus hasil kompilasi `nest build` (`dist/serverless.js`) agar *decorator metadata* TypeScript tetap utuh.
+- **Cold start & migrasi terpisah (karakteristik *serverless*):** Pada Vercel + Neon, baik fungsi backend maupun *compute* Neon melakukan *scale-to-zero* saat tidak aktif, sehingga request pertama butuh waktu sedikit lebih lama (*cold start*). Migrasi skema juga dijalankan eksplisit sebelum deploy (`npm run migration:run`) karena tidak ada `startCommand` persisten pada lingkungan *serverless*.
+- **Kendala tambahan saat live deploy:** `[ISI JIKA ADA KENDALA YANG DITEMUI LANGSUNG SAAT DEPLOY KE VERCEL/NEON — sebutkan pesan error, langkah diagnosis dari log, dan kategori akar penyebabnya]`
