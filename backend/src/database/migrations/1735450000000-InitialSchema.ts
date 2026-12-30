@@ -8,12 +8,12 @@ export class InitialSchema1735450000000 implements MigrationInterface {
     const schema = getDbSchema(process.env);
     const qualified = (table: string) => `"${schema}"."${table}"`;
 
-    await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`);
+    // gen_random_uuid() bawaan PostgreSQL 13+, aman di Supabase (tanpa ketergantungan skema extensions)
     await queryRunner.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
 
     await queryRunner.query(`
       CREATE TABLE IF NOT EXISTS ${qualified('users')} (
-        "id" uuid NOT NULL DEFAULT uuid_generate_v4(),
+        "id" uuid NOT NULL DEFAULT gen_random_uuid(),
         "name" character varying(100) NOT NULL,
         "email" character varying(150) NOT NULL,
         "password" character varying NOT NULL,
@@ -25,7 +25,7 @@ export class InitialSchema1735450000000 implements MigrationInterface {
 
     await queryRunner.query(`
       CREATE TABLE IF NOT EXISTS ${qualified('characters')} (
-        "id" uuid NOT NULL DEFAULT uuid_generate_v4(),
+        "id" uuid NOT NULL DEFAULT gen_random_uuid(),
         "nama" character varying(100) NOT NULL,
         "gelar" character varying(150) NOT NULL DEFAULT '',
         "sebutan" character varying(150) NOT NULL DEFAULT '',
